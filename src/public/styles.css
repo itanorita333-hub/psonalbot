@@ -1462,6 +1462,18 @@ textarea:focus {
   gap: 12px;
 }
 
+.saved-contact-form {
+  margin-bottom: 18px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary-soft) 24%, var(--surface));
+}
+
+.saved-contact-form .form-actions {
+  margin-top: 4px;
+}
+
 .field-head {
   display: flex;
   align-items: center;

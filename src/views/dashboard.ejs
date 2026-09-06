@@ -657,6 +657,12 @@
           </section>
 
           <section class="page" data-page="contacts" id="contacts" hidden>
+            <div class="method-tabs" id="contacts-tabs" role="tablist" aria-label="Contacts tabs">
+              <button type="button" class="method-tab active" id="contactsTabSynced" data-tab="synced" role="tab" aria-controls="contacts-synced-panel" aria-selected="true">Synced Contacts</button>
+              <button type="button" class="method-tab" id="contactsTabSaved" data-tab="saved" role="tab" aria-controls="contacts-saved-panel" aria-selected="false">Saved Contacts</button>
+            </div>
+
+            <div class="method-panel" id="contacts-synced-panel" role="tabpanel" aria-labelledby="contactsTabSynced">
             <article class="card contacts-card">
               <div class="card-header section-head contacts-header">
                 <div class="contacts-heading">
@@ -706,6 +712,86 @@
                 </div>
               </div>
             </article>
+            </div>
+
+            <div class="method-panel" id="contacts-saved-panel" role="tabpanel" aria-labelledby="contactsTabSaved" hidden>
+              <article class="card contacts-card">
+                <div class="card-header section-head contacts-header">
+                  <div class="contacts-heading">
+                    <div class="contacts-heading-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="9" cy="7" r="4"></circle>
+                        <line x1="19" y1="8" x2="19" y2="14"></line>
+                        <line x1="22" y1="11" x2="16" y2="11"></line>
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="contacts-title-row">
+                        <p class="account-eyebrow">Manual directory</p>
+                        <span class="contacts-count" id="savedContactsCount"><%= savedContacts.length %> contact<%= savedContacts.length === 1 ? '' : 's' %></span>
+                      </div>
+                      <h2 class="card-title">Saved Contacts</h2>
+                      <p class="card-description">Add and manage your own contact list, searchable with the .contact bot command</p>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm" id="savedContactAddBtn">Add Contact</button>
+                </div>
+                <div class="card-content">
+                  <div class="contacts-toolbar">
+                    <label class="contacts-search" for="savedContactSearch">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="7"></circle>
+                        <path d="m20 20-3.5-3.5"></path>
+                      </svg>
+                      <input id="savedContactSearch" type="text" inputmode="search" role="searchbox" autocomplete="off" placeholder="Search name, phone, category, or note" aria-controls="savedContactsList" />
+                      <button class="contacts-search-clear" id="savedContactSearchClear" type="button" aria-label="Clear contact search" title="Clear search" hidden>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                          <path d="M6 6l12 12M18 6 6 18"></path>
+                        </svg>
+                      </button>
+                    </label>
+                    <span class="contacts-toolbar-note">Use .contact &lt;name&gt; from WhatsApp to look up a saved contact</span>
+                  </div>
+
+                  <div class="saved-contact-form" id="savedContactForm" hidden>
+                    <input type="hidden" id="savedContactId" value="" />
+                    <div class="field-row">
+                      <div class="field">
+                        <label for="savedContactName">Name</label>
+                        <input id="savedContactName" placeholder="e.g. Ali Ahmad" />
+                      </div>
+                      <div class="field">
+                        <label for="savedContactPhone">Phone number</label>
+                        <input id="savedContactPhone" type="tel" placeholder="60123456789" />
+                      </div>
+                    </div>
+                    <div class="field-row">
+                      <div class="field">
+                        <label for="savedContactCategory">Category</label>
+                        <select id="savedContactCategory">
+                          <% contactCategories.forEach((cat) => { %>
+                          <option value="<%= cat %>"><%= cat %></option>
+                          <% }) %>
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label for="savedContactNote">Note <span class="muted">(optional)</span></label>
+                        <input id="savedContactNote" placeholder="Short note" />
+                      </div>
+                    </div>
+                    <div class="form-actions">
+                      <button type="button" class="btn btn-primary" id="savedContactSaveBtn">Save Contact</button>
+                      <button type="button" class="btn btn-outline" id="savedContactCancelBtn">Cancel</button>
+                    </div>
+                    <p class="feedback" id="savedContactFormFeedback"></p>
+                  </div>
+
+                  <p class="feedback" id="savedContactsFeedback" role="status" aria-live="polite"></p>
+                  <div class="contacts-list" id="savedContactsList"></div>
+                </div>
+              </article>
+            </div>
           </section>
 
           <section class="page" data-page="custom-commands" id="custom-commands" hidden>
@@ -1324,6 +1410,7 @@
       window.__SCHEDULES__ = <%- JSON.stringify(schedules) %>;
       window.__CUSTOM_COMMANDS__ = <%- JSON.stringify(customCommands) %>;
       window.__DELETED_MESSAGES__ = <%- JSON.stringify(deletedMessagesUi) %>;
+      window.__SAVED_CONTACTS__ = <%- JSON.stringify(savedContacts) %>;
     </script>
     <script src="/public/app.js"></script>
   </body>

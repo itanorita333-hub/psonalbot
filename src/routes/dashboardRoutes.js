@@ -9,6 +9,7 @@ const customCommandStore = require('../services/customCommandStore');
 const deletedMessageStore = require('../services/deletedMessageStore');
 const botPermissionStore = require('../services/botPermissionStore');
 const dashboardPasswordStore = require('../services/dashboardPasswordStore');
+const savedContactStore = require('../services/savedContactStore');
 
 const uploadDir = path.join(process.cwd(), 'uploads');
 const uploadStorage = multer.diskStorage({
@@ -159,6 +160,7 @@ function createDashboardRouter(whatsappService) {
 
     const customCommands = customCommandStore.listCommands();
     const deletedMessages = deletedMessageStore.listRecords();
+    const savedContacts = savedContactStore.listContacts();
 
     return {
       schedules,
@@ -169,6 +171,8 @@ function createDashboardRouter(whatsappService) {
       commandCategories: customCommandStore.ALLOWED_CATEGORIES,
       mediaTypes: customCommandStore.ALLOWED_MEDIA_TYPES,
       deletedMessages,
+      savedContacts,
+      contactCategories: savedContactStore.ALLOWED_CATEGORIES,
       botPermission: botPermissionStore.getSettings(),
       passwordFeedback: req.query.passwordUpdated
         ? { type: 'success', message: 'Password changed successfully.' }
@@ -327,6 +331,37 @@ function createDashboardRouter(whatsappService) {
     const removed = customCommandStore.removeCommand(req.params.trigger);
     if (!removed) {
       return res.status(404).json({ error: 'Command not found' });
+    }
+    return res.status(204).send();
+  });
+
+  router.get('/api/contacts', (req, res) => {
+    return res.json({ contacts: savedContactStore.listContacts() });
+  });
+
+  router.post('/api/contacts', (req, res) => {
+    try {
+      const created = savedContactStore.createContact(req.body || {});
+      return res.status(201).json(created);
+    } catch (error) {
+      return res.status(400).json({ error: error.message });
+    }
+  });
+
+  router.put('/api/contacts/:id', (req, res) => {
+    try {
+      const updated = savedContactStore.updateContact(req.params.id, req.body || {});
+      return res.json(updated);
+    } catch (error) {
+      const status = error.message === 'Contact not found' ? 404 : 400;
+      return res.status(status).json({ error: error.message });
+    }
+  });
+
+  router.delete('/api/contacts/:id', (req, res) => {
+    const removed = savedContactStore.removeContact(req.params.id);
+    if (!removed) {
+      return res.status(404).json({ error: 'Contact not found' });
     }
     return res.status(204).send();
   });

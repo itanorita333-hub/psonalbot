@@ -13,6 +13,7 @@ const customCommandStore = require('./customCommandStore');
 const botPermissionStore = require('./botPermissionStore');
 const deletedMessageStore = require('./deletedMessageStore');
 const prayerReminderStore = require('./prayerReminderStore');
+const savedContactStore = require('./savedContactStore');
 const { sendInteractiveButtons } = require('../lib/interactiveButtons');
 
 const uploadDir = path.join(process.cwd(), 'uploads');
@@ -1428,7 +1429,72 @@ class WhatsAppService {
       return true;
     }
 
+    if (command === '.contact' || command === '.kontak' || command === '!contact' || command === '!kontak') {
+      await this.handleContactCommand(chatId, stripCommandPrefix(normalized));
+      return true;
+    }
+
     return false;
+  }
+
+  async handleContactCommand(chatId, query) {
+    if (!this.sock) return;
+
+    const matches = savedContactStore.findMatches(query);
+
+    if (!matches.length) {
+      const text = query
+        ? `Tiada contact dijumpai untuk: ${query}`
+        : 'Tiada saved contact lagi. Tambah dari dashboard > Contacts > Saved Contacts.';
+      await this.sock.sendMessage(chatId, { text });
+      return;
+    }
+
+    if (matches.length === 1) {
+      const contact = matches[0];
+      const note = contact.note ? contact.note : '-';
+      const text = [
+        'Contact 🪪',
+        '',
+        `Name: ${contact.name}`,
+        `Category: ${contact.category}`,
+        `Phone: ${contact.phone}`,
+        '',
+        `Note: ${note}`,
+      ].join('\n');
+
+      const buttons = [
+        {
+          name: 'cta_call',
+          buttonParamsJson: JSON.stringify({ display_text: 'Call', phone_number: contact.phone }),
+        },
+        {
+          name: 'cta_wa',
+          buttonParamsJson: JSON.stringify({ display_text: 'WhatsApp', phone_number: contact.phone }),
+        },
+        {
+          name: 'cta_copy',
+          buttonParamsJson: JSON.stringify({ display_text: 'Copy Number', copy_code: contact.phone }),
+        },
+      ];
+
+      await sendInteractiveButtons(this.sock, chatId, { text, buttons });
+      return;
+    }
+
+    const limited = matches.slice(0, 15);
+    const lines = limited.map((item, index) => `${index + 1}. ${item.name} (${item.category}) - ${item.phone}`);
+    const extra = matches.length > limited.length ? `\n... +${matches.length - limited.length} contact lagi` : '';
+    const text = [
+      `Dijumpai ${matches.length} contact untuk: ${query || 'semua'}`,
+      '',
+      ...lines,
+      extra,
+      '',
+      'Cari lebih spesifik untuk lihat butang Call/WhatsApp/Copy.',
+    ].filter(Boolean).join('\n');
+
+    await this.sock.sendMessage(chatId, { text });
   }
 
   async handleTimesolatCommand(chatId, rawText) {

@@ -78,6 +78,25 @@ const contactsSearchClear = document.getElementById('contactsSearchClear');
 const contactsCount = document.getElementById('contactsCount');
 const contactsFeedback = document.getElementById('contactsFeedback');
 const contactsList = document.getElementById('contactsList');
+const contactsTabSynced = document.getElementById('contactsTabSynced');
+const contactsTabSaved = document.getElementById('contactsTabSaved');
+const contactsSyncedPanel = document.getElementById('contacts-synced-panel');
+const contactsSavedPanel = document.getElementById('contacts-saved-panel');
+const savedContactAddBtn = document.getElementById('savedContactAddBtn');
+const savedContactSearch = document.getElementById('savedContactSearch');
+const savedContactSearchClear = document.getElementById('savedContactSearchClear');
+const savedContactsCount = document.getElementById('savedContactsCount');
+const savedContactsFeedback = document.getElementById('savedContactsFeedback');
+const savedContactsList = document.getElementById('savedContactsList');
+const savedContactForm = document.getElementById('savedContactForm');
+const savedContactFormFeedback = document.getElementById('savedContactFormFeedback');
+const savedContactIdInput = document.getElementById('savedContactId');
+const savedContactNameInput = document.getElementById('savedContactName');
+const savedContactPhoneInput = document.getElementById('savedContactPhone');
+const savedContactCategoryInput = document.getElementById('savedContactCategory');
+const savedContactNoteInput = document.getElementById('savedContactNote');
+const savedContactSaveBtn = document.getElementById('savedContactSaveBtn');
+const savedContactCancelBtn = document.getElementById('savedContactCancelBtn');
 const sendComplexMenuWrap = document.getElementById('sendComplexMenuWrap');
 const sendComplexMenuTrigger = document.getElementById('sendComplexMenuTrigger');
 const sendComplexMenuDropdown = document.getElementById('sendComplexMenuDropdown');
@@ -141,6 +160,7 @@ let activeInboxChatId = '';
 let inboxConversations = [];
 let contacts = [];
 let isWhatsAppReady = false;
+let savedContacts = Array.isArray(window.__SAVED_CONTACTS__) ? window.__SAVED_CONTACTS__ : [];
 
 const BOT_PERMISSION_HINTS = {
   everyone: 'All personal chats and groups can trigger automatic replies.',
@@ -223,6 +243,11 @@ function getActiveCommandSectionLabel() {
   return commandTabList.classList.contains('active') ? 'Command List' : 'Add Command';
 }
 
+function getActiveContactsSectionLabel() {
+  if (!contactsTabSynced || !contactsTabSaved) return '';
+  return contactsTabSaved.classList.contains('active') ? 'Saved Contacts' : 'Synced Contacts';
+}
+
 function updateTopBreadcrumb() {
   const activePageKey = getActivePageKey();
   const pageTitle = PAGE_TITLE_MAP[activePageKey] || 'Dashboard';
@@ -231,6 +256,7 @@ function updateTopBreadcrumb() {
   if (activePageKey === 'account') sectionTitle = getActiveAccountSectionLabel();
   if (activePageKey === 'schedule') sectionTitle = getActiveScheduleSectionLabel();
   if (activePageKey === 'custom-commands') sectionTitle = getActiveCommandSectionLabel();
+  if (activePageKey === 'contacts') sectionTitle = getActiveContactsSectionLabel();
 
   if (topNavTitle) topNavTitle.textContent = pageTitle;
   if (breadcrumbRoot) breadcrumbRoot.textContent = 'Dashboard';
@@ -516,6 +542,227 @@ async function loadContacts(force = false) {
     if (contactSearch) contactSearch.disabled = false;
   }
 }
+
+/* ---------- Saved Contacts ---------- */
+
+function getInitialsFromContactName(name) {
+  const clean = String(name || '').trim();
+  if (!clean) return '?';
+  const parts = clean.split(/\s+/).filter(Boolean);
+  const initials = parts.slice(0, 2).map((part) => part[0].toUpperCase());
+  return initials.join('') || '?';
+}
+
+function resetSavedContactForm() {
+  if (savedContactIdInput) savedContactIdInput.value = '';
+  if (savedContactNameInput) savedContactNameInput.value = '';
+  if (savedContactPhoneInput) savedContactPhoneInput.value = '';
+  if (savedContactCategoryInput) savedContactCategoryInput.value = savedContactCategoryInput.options[0]?.value || '';
+  if (savedContactNoteInput) savedContactNoteInput.value = '';
+  if (savedContactFormFeedback) savedContactFormFeedback.textContent = '';
+  if (savedContactSaveBtn) savedContactSaveBtn.textContent = 'Save Contact';
+}
+
+function openSavedContactForm(contact) {
+  if (!savedContactForm) return;
+  resetSavedContactForm();
+
+  if (contact) {
+    if (savedContactIdInput) savedContactIdInput.value = contact.id;
+    if (savedContactNameInput) savedContactNameInput.value = contact.name || '';
+    if (savedContactPhoneInput) savedContactPhoneInput.value = contact.phone || '';
+    if (savedContactCategoryInput) savedContactCategoryInput.value = contact.category || '';
+    if (savedContactNoteInput) savedContactNoteInput.value = contact.note || '';
+    if (savedContactSaveBtn) savedContactSaveBtn.textContent = 'Update Contact';
+  }
+
+  savedContactForm.hidden = false;
+  if (savedContactNameInput) savedContactNameInput.focus();
+}
+
+function closeSavedContactForm() {
+  if (!savedContactForm) return;
+  savedContactForm.hidden = true;
+  resetSavedContactForm();
+}
+
+function renderSavedContacts() {
+  if (!savedContactsList) return;
+
+  const search = String(savedContactSearch?.value || '').trim().toLowerCase();
+  if (savedContactSearchClear) savedContactSearchClear.hidden = !search;
+
+  const filtered = savedContacts.filter((contact) => {
+    const searchable = `${contact.name || ''} ${contact.phone || ''} ${contact.category || ''} ${contact.note || ''}`.toLowerCase();
+    return searchable.includes(search);
+  });
+
+  if (savedContactsCount) {
+    savedContactsCount.textContent = search && filtered.length !== savedContacts.length
+      ? `${filtered.length} shown`
+      : `${savedContacts.length} contact${savedContacts.length === 1 ? '' : 's'}`;
+  }
+
+  if (!filtered.length) {
+    savedContactsList.innerHTML = `<p class="muted">${search ? 'No contacts match your search.' : 'No saved contacts yet. Click Add Contact to create one.'}</p>`;
+    return;
+  }
+
+  savedContactsList.innerHTML = filtered.map((contact) => {
+    const id = escapeContactHtml(contact.id);
+    const name = escapeContactHtml(contact.name);
+    const phone = escapeContactHtml(contact.phone);
+    const category = escapeContactHtml(contact.category);
+    const note = escapeContactHtml(contact.note || 'No note');
+
+    return `
+      <article class="contact-item" data-contact-id="${id}">
+        <div class="contact-avatar">${escapeContactHtml(getInitialsFromContactName(contact.name))}</div>
+        <div class="contact-main">
+          <p class="contact-name">${name}</p>
+          <p class="contact-phone">${phone} &middot; ${category}</p>
+          <p class="contact-id">${note}</p>
+        </div>
+        <div class="contact-actions">
+          <button type="button" class="btn btn-outline btn-sm btn-saved-contact-edit" data-id="${id}">Edit</button>
+          <button type="button" class="btn btn-ghost btn-sm btn-saved-contact-delete" data-id="${id}">Delete</button>
+        </div>
+      </article>`;
+  }).join('');
+}
+
+if (savedContactAddBtn) {
+  savedContactAddBtn.addEventListener('click', () => {
+    if (savedContactForm && !savedContactForm.hidden && !savedContactIdInput?.value) {
+      closeSavedContactForm();
+      return;
+    }
+    openSavedContactForm(null);
+  });
+}
+
+if (savedContactCancelBtn) {
+  savedContactCancelBtn.addEventListener('click', closeSavedContactForm);
+}
+
+if (savedContactSaveBtn) {
+  savedContactSaveBtn.addEventListener('click', async () => {
+    const payload = {
+      name: String(savedContactNameInput?.value || '').trim(),
+      phone: String(savedContactPhoneInput?.value || '').trim(),
+      category: String(savedContactCategoryInput?.value || '').trim(),
+      note: String(savedContactNoteInput?.value || '').trim(),
+    };
+
+    if (!payload.name || !payload.phone) {
+      if (savedContactFormFeedback) savedContactFormFeedback.textContent = 'Name and phone number are required.';
+      return;
+    }
+
+    const editingId = String(savedContactIdInput?.value || '').trim();
+    setButtonLoading(savedContactSaveBtn, true, 'Saving contact');
+    if (savedContactFormFeedback) savedContactFormFeedback.textContent = '';
+
+    try {
+      const response = await fetch(editingId ? `/api/contacts/${encodeURIComponent(editingId)}` : '/api/contacts', {
+        method: editingId ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Failed to save contact');
+
+      if (editingId) {
+        savedContacts = savedContacts.map((item) => (item.id === data.id ? data : item));
+      } else {
+        savedContacts = [...savedContacts, data];
+      }
+
+      renderSavedContacts();
+      closeSavedContactForm();
+    } catch (error) {
+      if (savedContactFormFeedback) savedContactFormFeedback.textContent = error.message;
+    } finally {
+      setButtonLoading(savedContactSaveBtn, false);
+    }
+  });
+}
+
+if (savedContactSearch) {
+  savedContactSearch.addEventListener('input', renderSavedContacts);
+}
+
+if (savedContactSearchClear) {
+  savedContactSearchClear.addEventListener('click', () => {
+    if (!savedContactSearch) return;
+    savedContactSearch.value = '';
+    savedContactSearch.focus();
+    renderSavedContacts();
+  });
+}
+
+if (savedContactsList) {
+  savedContactsList.addEventListener('click', async (event) => {
+    const editBtn = event.target.closest('.btn-saved-contact-edit');
+    if (editBtn) {
+      const contact = savedContacts.find((item) => item.id === editBtn.dataset.id);
+      if (contact) openSavedContactForm(contact);
+      return;
+    }
+
+    const deleteBtn = event.target.closest('.btn-saved-contact-delete');
+    if (deleteBtn) {
+      const id = String(deleteBtn.dataset.id || '').trim();
+      if (!id) return;
+
+      const contact = savedContacts.find((item) => item.id === id);
+      const confirmDelete = window.confirm(`Delete contact ${contact?.name || ''}?`);
+      if (!confirmDelete) return;
+
+      setButtonLoading(deleteBtn, true, 'Deleting contact');
+      try {
+        const response = await fetch(`/api/contacts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        if (!response.ok && response.status !== 204) {
+          const data = await response.json();
+          throw new Error(data.error || 'Failed to delete contact');
+        }
+        savedContacts = savedContacts.filter((item) => item.id !== id);
+        renderSavedContacts();
+      } catch (error) {
+        if (savedContactsFeedback) savedContactsFeedback.textContent = error.message;
+        setButtonLoading(deleteBtn, false);
+      }
+    }
+  });
+}
+
+renderSavedContacts();
+
+if (contactsTabSynced) {
+  contactsTabSynced.addEventListener('click', () => {
+    setTabbedPanel(
+      'create',
+      { create: contactsTabSynced, list: contactsTabSaved },
+      { create: contactsSyncedPanel, list: contactsSavedPanel }
+    );
+  });
+}
+
+if (contactsTabSaved) {
+  contactsTabSaved.addEventListener('click', () => {
+    setTabbedPanel(
+      'list',
+      { create: contactsTabSynced, list: contactsTabSaved },
+      { create: contactsSyncedPanel, list: contactsSavedPanel }
+    );
+  });
+}
+
+setTabbedPanel(
+  'create',
+  { create: contactsTabSynced, list: contactsTabSaved },
+  { create: contactsSyncedPanel, list: contactsSavedPanel }
+);
 
 function formatLocalDateTime(isoString) {
   const parsed = new Date(String(isoString || ''));
