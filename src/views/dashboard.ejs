@@ -33,11 +33,6 @@
         <div class="sidebar-header">
           <span class="brand-mark">S</span>
           <span class="brand-name">ScheduleBot</span>
-          <button class="sidebar-close-btn" id="sidebarCloseBtn" type="button" aria-label="Close menu">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <path d="m6 6 12 12M18 6 6 18"></path>
-            </svg>
-          </button>
         </div>
 
         <div class="sidebar-body">
@@ -787,10 +782,9 @@
 
                       <div class="complex-menu-group">
                         <p class="complex-menu-label">View</p>
-                        <label class="complex-menu-item complex-menu-check-item">
-                          <input type="checkbox" id="commandMenuToggleGuide" checked />
-                          <span>Show Button Guide</span>
-                        </label>
+                        <button type="button" class="complex-menu-item" data-command-menu-action="open-guide">
+                          <span>Open Button Setup Guide</span>
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -853,18 +847,7 @@
                           <button type="button" class="btn btn-outline btn-sm" id="addButtonRowBtn">Add Button</button>
                         </div>
                         <div id="buttonRows" class="button-rows"></div>
-                        <p class="hint" id="commandButtonsGuideHint">
-                          <strong>📌 Button Setup Guide:</strong><br/>
-                          ✓ <strong>Quick Reply Button:</strong> The <strong>Value (id)</strong> MUST match an existing command trigger (e.g., ".hello", ".menu1")<br/>
-                          ✓ <strong>Single Select:</strong> Each row ID must also match a command trigger<br/>
-                          ✓ <strong>Call Button:</strong> Enter phone number with country code (e.g., "60123456789")<br/>
-                          ✓ <strong>Copy Code Button:</strong> Enter the code to copy (e.g., "PROMO2024")<br/>
-                          <br/>
-                          <strong>Example:</strong> If you create a command with trigger <strong>.hello</strong>, then add a Quick Reply button with Value = <strong>.hello</strong><br/>
-                          When user clicks the button, it will trigger the <strong>.hello</strong> command.<br/>
-                          <br/>
-                          For JSON rows format: <code>[{"id":".cmd1","title":"Option 1"},{"id":".cmd2","title":"Option 2"}]</code>
-                        </p>
+                        <p class="hint">Add interactive buttons to your response. Open the setup guide for button value rules and examples.</p>
                       </div>
 
                       <div class="field-row optional-meta-row" id="commandOptionalMetaRow">
@@ -894,49 +877,75 @@
             </div>
 
             <div class="method-panel" id="command-list-panel" role="tabpanel" aria-labelledby="commandTabList" hidden>
-              <article class="card table-card">
-                <div class="card-header section-head">
-                  <div>
-                    <h2 class="card-title">Command List</h2>
-                    <p class="card-description">All active auto-reply triggers</p>
+              <article class="card command-list-card">
+                <div class="card-header section-head command-list-header">
+                  <div class="contacts-heading">
+                    <div class="contacts-heading-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="4 17 10 11 4 5"></polyline>
+                        <line x1="12" y1="19" x2="20" y2="19"></line>
+                      </svg>
+                    </div>
+                    <div>
+                      <p class="account-eyebrow">Auto-reply</p>
+                      <h2 class="card-title">Command List</h2>
+                      <p class="card-description">All active auto-reply triggers</p>
+                    </div>
                   </div>
+                  <span class="contacts-count" id="commandListCount"><%= customCommands.length %> command<%= customCommands.length === 1 ? '' : 's' %></span>
                 </div>
-                <div class="card-content no-pad">
-                  <div class="table-wrap">
-                    <table class="command-list-table">
-                      <thead>
-                        <tr>
-                          <th>Trigger</th>
-                          <th>Category</th>
-                          <th>Preview</th>
-                          <th>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody id="command-table-body">
-                        <% if (!customCommands.length) { %>
-                        <tr>
-                          <td colspan="4" class="muted">No custom commands yet</td>
-                        </tr>
-                        <% } %>
-
-                        <% customCommands.forEach((item) => { %>
-                        <tr data-trigger="<%= item.trigger %>">
-                          <td><code><%= item.trigger %></code></td>
-                          <td><%= item.category %></td>
-                          <td class="command-content-cell">
-                            <button class="btn btn-outline btn-sm btn-preview-command" data-trigger="<%= item.trigger %>" aria-label="View command content">
-                              View Content
-                            </button>
-                          </td>
-                          <td class="command-action-cell">
-                            <button class="btn btn-ghost btn-sm btn-edit-command" data-trigger="<%= item.trigger %>">Edit</button>
-                            <button class="btn btn-ghost btn-sm btn-delete-command" data-trigger="<%= item.trigger %>">Delete</button>
-                          </td>
-                        </tr>
-                        <% }) %>
-                      </tbody>
-                    </table>
+                <div class="card-content">
+                  <div class="command-list-toolbar">
+                    <label class="contacts-search command-list-search">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                      </svg>
+                      <input type="search" id="commandListSearch" placeholder="Search by trigger, description, or category" />
+                      <button type="button" class="contacts-search-clear" id="commandListSearchClear" hidden aria-label="Clear search">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <line x1="18" y1="6" x2="6" y2="18"></line>
+                          <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                      </button>
+                    </label>
+                    <select id="commandListCategoryFilter" class="command-list-category-filter">
+                      <option value="">All categories</option>
+                      <% commandCategories.forEach((cat) => { %>
+                      <option value="<%= cat %>"><%= cat %></option>
+                      <% }) %>
+                    </select>
                   </div>
+
+                  <div class="command-list-grid" id="commandListGrid">
+                    <% customCommands.forEach((item) => {
+                      const buttonCount = Array.isArray(item.buttons) ? item.buttons.length : 0;
+                      const hasMedia = Boolean(item.mediaType && item.mediaUrl);
+                      const searchValue = `${item.trigger || ''} ${item.description || ''} ${item.category || ''}`.toLowerCase();
+                    %>
+                    <div class="command-card" data-trigger="<%= item.trigger %>" data-category="<%= item.category %>" data-search="<%= searchValue %>">
+                      <div class="command-card-top">
+                        <code class="command-card-trigger"><%= item.trigger %></code>
+                        <span class="badge badge-outline command-card-category"><%= item.category %></span>
+                      </div>
+                      <p class="command-card-description"><%= item.description || 'No description' %></p>
+                      <div class="command-card-meta">
+                        <span class="command-card-chip"><%= hasMedia ? `Media: ${item.mediaType}` : 'Media: none' %></span>
+                        <% if (buttonCount) { %>
+                        <span class="command-card-chip">Buttons: <%= buttonCount %></span>
+                        <% } %>
+                      </div>
+                      <div class="command-card-actions">
+                        <button class="btn btn-outline btn-sm btn-preview-command" data-trigger="<%= item.trigger %>" aria-label="View command content">View</button>
+                        <button class="btn btn-ghost btn-sm btn-edit-command" data-trigger="<%= item.trigger %>">Edit</button>
+                        <button class="btn btn-ghost btn-sm btn-delete-command" data-trigger="<%= item.trigger %>">Delete</button>
+                      </div>
+                    </div>
+                    <% }) %>
+                  </div>
+
+                  <p class="muted command-list-empty" id="commandListEmpty" <%= customCommands.length ? 'hidden' : '' %>>No custom commands yet</p>
+                  <p class="muted command-list-empty" id="commandListNoResults" hidden>No commands match your search.</p>
                 </div>
               </article>
             </div>
@@ -1207,6 +1216,41 @@
               </div>
             </div>
           </article>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal" id="commandButtonGuideModal" hidden>
+      <div class="modal-backdrop" data-close-modal="command-button-guide"></div>
+      <div class="modal-panel command-button-guide-modal-panel" role="dialog" aria-modal="true" aria-labelledby="commandButtonGuideModalTitle">
+        <button type="button" class="modal-close" id="closeCommandButtonGuideModal" aria-label="Close button setup guide">&times;</button>
+        <div class="command-button-guide-content">
+          <p class="account-eyebrow">Custom commands</p>
+          <h3 class="card-title" id="commandButtonGuideModalTitle">Button Setup Guide</h3>
+          <p class="card-description">Use these rules when configuring buttons for your WhatsApp response.</p>
+          <div class="command-guide-list">
+            <div class="command-guide-item">
+              <strong>Quick Reply</strong>
+              <span>The <strong>Value (id)</strong> must match an existing command trigger, such as <code>.hello</code>.</span>
+            </div>
+            <div class="command-guide-item">
+              <strong>Single Select</strong>
+              <span>Each option row ID must match a command trigger.</span>
+            </div>
+            <div class="command-guide-item">
+              <strong>Call Button</strong>
+              <span>Enter the phone number with country code, for example <code>60123456789</code>.</span>
+            </div>
+            <div class="command-guide-item">
+              <strong>Copy Code</strong>
+              <span>Enter the code users should copy, for example <code>PROMO2024</code>.</span>
+            </div>
+          </div>
+          <div class="command-guide-example">
+            <strong>Example</strong>
+            <p>If the command trigger is <code>.hello</code>, set a Quick Reply button Value to <code>.hello</code>. Clicking that button will trigger the command.</p>
+            <code>[{"id":".cmd1","title":"Option 1"},{"id":".cmd2","title":"Option 2"}]</code>
+          </div>
         </div>
       </div>
     </div>

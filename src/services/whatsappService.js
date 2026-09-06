@@ -12,11 +12,27 @@ const ffmpegPath = require('ffmpeg-static');
 const customCommandStore = require('./customCommandStore');
 const botPermissionStore = require('./botPermissionStore');
 const deletedMessageStore = require('./deletedMessageStore');
+const prayerReminderStore = require('./prayerReminderStore');
 const { sendInteractiveButtons } = require('../lib/interactiveButtons');
 
 const uploadDir = path.join(process.cwd(), 'uploads');
 const tempDir = path.join(uploadDir, 'tmp');
 const execFileAsync = promisify(execFile);
+
+const PRAYER_TIMEZONE = String(process.env.BOT_PRAYER_TIMEZONE || 'Asia/Kuala_Lumpur').trim() || 'Asia/Kuala_Lumpur';
+const PRAYER_CITY = String(process.env.BOT_PRAYER_CITY || 'Kuala Lumpur').trim() || 'Kuala Lumpur';
+const PRAYER_COUNTRY = String(process.env.BOT_PRAYER_COUNTRY || 'Malaysia').trim() || 'Malaysia';
+const PRAYER_METHOD = String(process.env.BOT_PRAYER_METHOD || '3').trim() || '3';
+const PRAYER_CHECK_INTERVAL_MS = 30 * 1000;
+const PRAYER_NAMES = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+const PRAYER_LABELS_MS = {
+  Fajr: 'Subuh',
+  Dhuhr: 'Zohor',
+  Asr: 'Asar',
+  Maghrib: 'Maghrib',
+  Isha: 'Isyak',
+};
+const prayerTimesCache = new Map();
 
 const makeWASocket = baileys.default;
 const {
@@ -36,6 +52,60 @@ function sleep(ms) {
 
 function stripCommandPrefix(text) {
   return String(text || '').replace(/^[!.][^\s]+\s*/i, '').trim();
+}
+
+function getDateContextInTimeZone(timeZone, now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+
+  const lookup = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return { dateKey: `${lookup.year}-${lookup.month}-${lookup.day}` };
+}
+
+function getClockContextInTimeZone(timeZone, now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+
+  const lookup = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const timeKey = `${lookup.hour}:${lookup.minute}`;
+  return { ...getDateContextInTimeZone(timeZone, now), timeKey };
+}
+
+function normalizePrayerClockValue(value) {
+  const match = String(value || '').match(/(\d{1,2}):(\d{2})/);
+  if (!match) return '';
+  return `${String(match[1]).padStart(2, '0')}:${match[2]}`;
+}
+
+async function fetchPrayerTimesForDate(dateContext) {
+  const dateKey = dateContext?.dateKey || '';
+  if (!dateKey) return null;
+
+  const cacheKey = `${PRAYER_TIMEZONE}|${dateKey}|${PRAYER_CITY}|${PRAYER_COUNTRY}|${PRAYER_METHOD}`;
+  const cached = prayerTimesCache.get(cacheKey);
+  if (cached) return cached;
+
+  const url = `https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(PRAYER_CITY)}&country=${encodeURIComponent(PRAYER_COUNTRY)}&method=${encodeURIComponent(PRAYER_METHOD)}&date=${encodeURIComponent(dateKey.split('-').reverse().join('-'))}`;
+  const data = await fetchJsonWithTimeout(url, 15000);
+
+  const timings = data?.data?.timings;
+  if (!timings || typeof timings !== 'object') return null;
+
+  const result = {};
+  for (const prayerName of PRAYER_NAMES) {
+    result[prayerName] = normalizePrayerClockValue(timings[prayerName]);
+  }
+
+  prayerTimesCache.set(cacheKey, result);
+  return result;
 }
 
 function normalizeInteractiveTrigger(value) {
@@ -208,6 +278,10 @@ function normalizeConnectedJid(value) {
   const domain = raw.slice(atIndex + 1);
   const cleanLocal = localPart.split(':')[0] || localPart;
   return `${cleanLocal}@${domain}`;
+}
+
+function isLidJid(value) {
+  return normalizeConnectedJid(value).toLowerCase().endsWith('@lid');
 }
 
 function extractPhoneFromJid(value) {
@@ -544,6 +618,7 @@ class WhatsAppService {
   constructor() {
     this.sock = null;
     this.qrCodeDataUrl = null;
+    this.profilePictureUrl = '';
     this.ready = false;
     this.lastStatus = 'Initializing...';
     this.reconnectTimer = null;
@@ -561,6 +636,7 @@ class WhatsAppService {
     this.recentMessageCache = new Map();
     this.recentMessageCacheWindowMs = 5 * 60 * 1000;
     this.recentMessageCacheLimit = 5000;
+    this.prayerReminderInterval = null;
   }
 
   makeRecentMessageCacheKey(chatId, messageId) {
@@ -717,6 +793,11 @@ class WhatsAppService {
         this.reconnectAttempts = 0;
         this.qrCodeDataUrl = null;
         this.pairingCode = null;
+        this.profilePictureUrl = '';
+        this.refreshProfilePicture(currentSocket).catch((error) => {
+          console.warn('[WA] Unable to load profile picture:', error.message);
+        });
+        this.startPrayerReminderLoop();
         if (!wasReady) {
           console.log('[WA] Client ready');
         }
@@ -817,8 +898,23 @@ class WhatsAppService {
         jid,
         phoneNumber,
         displayName,
+        profilePictureUrl: this.profilePictureUrl,
       },
     };
+  }
+
+  async refreshProfilePicture(socket = this.sock) {
+    const userJid = normalizeConnectedJid(socket?.user?.id || socket?.user?.jid || '');
+    if (!socket || !userJid || typeof socket.profilePictureUrl !== 'function') return;
+
+    try {
+      const imageUrl = await socket.profilePictureUrl(userJid, 'image');
+      if (socket === this.sock && typeof imageUrl === 'string') {
+        this.profilePictureUrl = imageUrl.trim();
+      }
+    } catch (error) {
+      if (socket === this.sock) this.profilePictureUrl = '';
+    }
   }
 
   async requestPairingCode(phoneNumber) {
@@ -1307,7 +1403,147 @@ class WhatsAppService {
       return true;
     }
 
+    if (command === '.timesolat' || command === '!timesolat') {
+      await this.handleTimesolatCommand(chatId, normalized);
+      return true;
+    }
+
+    if (command === '.ytmp3' || command === '.play' || command === '!ytmp3' || command === '!play') {
+      await this.handleYtmp3Command(chatId, message, stripCommandPrefix(normalized));
+      return true;
+    }
+
+    if (command === '.ytmp4' || command === '.play2' || command === '!ytmp4' || command === '!play2') {
+      await this.handleYtmp4Command(chatId, message, stripCommandPrefix(normalized));
+      return true;
+    }
+
+    if (command === '.facebook' || command === '.fb' || command === '!facebook' || command === '!fb') {
+      await this.handleFacebookCommand(chatId, message, stripCommandPrefix(normalized));
+      return true;
+    }
+
+    if (command === '.instagram' || command === '.ig' || command === '!instagram' || command === '!ig') {
+      await this.handleInstagramCommand(chatId, message, stripCommandPrefix(normalized));
+      return true;
+    }
+
     return false;
+  }
+
+  async handleTimesolatCommand(chatId, rawText) {
+    if (!this.sock) return;
+
+    const mode = String(stripCommandPrefix(rawText) || 'status').trim().toLowerCase();
+    const targetLabel = String(chatId || '').endsWith('@g.us') ? 'group ini' : 'chat ini';
+    const isEnabled = prayerReminderStore.isEnabledForChat(chatId);
+
+    if (mode === 'status') {
+      const text = isEnabled
+        ? `Timesolat untuk ${targetLabel}: ON`
+        : `Timesolat untuk ${targetLabel}: OFF\nGuna .timesolat on untuk aktifkan.`;
+      await this.sock.sendMessage(chatId, { text });
+      return;
+    }
+
+    if (mode === 'on') {
+      const text = isEnabled
+        ? `Timesolat untuk ${targetLabel} sudah ON.`
+        : (prayerReminderStore.setEnabledForChat(chatId, true)
+          ? `Timesolat ON untuk ${targetLabel}. Bot akan hantar notifikasi bila masuk waktu solat.`
+          : 'Gagal simpan tetapan timesolat.');
+      await this.sock.sendMessage(chatId, { text });
+      return;
+    }
+
+    if (mode === 'off') {
+      const text = !isEnabled
+        ? `Timesolat untuk ${targetLabel} sudah OFF.`
+        : (prayerReminderStore.setEnabledForChat(chatId, false)
+          ? `Timesolat OFF untuk ${targetLabel}.`
+          : 'Gagal simpan tetapan timesolat.');
+      await this.sock.sendMessage(chatId, { text });
+      return;
+    }
+
+    await this.sock.sendMessage(chatId, { text: 'Guna: .timesolat on | off | status' });
+  }
+
+  startPrayerReminderLoop() {
+    if (this.prayerReminderInterval) return;
+
+    const runCheck = async () => {
+      await this.checkAndSendPrayerReminders();
+    };
+    runCheck().catch((error) => {
+      console.warn('[WA] Prayer reminder initial check failed:', error.message);
+    });
+
+    this.prayerReminderInterval = setInterval(() => {
+      runCheck().catch((error) => {
+        console.warn('[WA] Prayer reminder check failed:', error.message);
+      });
+    }, PRAYER_CHECK_INTERVAL_MS);
+  }
+
+  async checkAndSendPrayerReminders() {
+    if (!this.sock) return;
+
+    const prayerConfig = prayerReminderStore.getConfig();
+    const enabledChats = Object.keys(prayerConfig.enabledChats || {});
+    if (enabledChats.length === 0) return;
+
+    const clockContext = getClockContextInTimeZone(PRAYER_TIMEZONE);
+
+    let prayerTimes;
+    try {
+      prayerTimes = await fetchPrayerTimesForDate(clockContext);
+    } catch (error) {
+      console.warn('[WA] Failed to fetch prayer times:', error.message);
+      return;
+    }
+
+    if (!prayerTimes) return;
+
+    const prayerName = PRAYER_NAMES.find((name) => prayerTimes[name] === clockContext.timeKey);
+    if (!prayerName) return;
+
+    const prayerLabel = PRAYER_LABELS_MS[prayerName] || prayerName;
+    const nextConfig = {
+      enabledChats: { ...prayerConfig.enabledChats },
+      lastSentByChat: { ...prayerConfig.lastSentByChat },
+    };
+    let didChange = false;
+
+    for (const chatJid of enabledChats) {
+      const status = nextConfig.lastSentByChat[chatJid];
+      const prayersForDate = status?.date === clockContext.dateKey && Array.isArray(status?.prayers)
+        ? status.prayers
+        : [];
+      if (prayersForDate.includes(prayerName)) continue;
+
+      try {
+        await this.sock.sendMessage(chatJid, {
+          text: [
+            `Sudah masuk waktu solat ${prayerLabel}.`,
+            `Jam : ${prayerTimes[prayerName]}`,
+            `Kawasan : (${PRAYER_TIMEZONE})`,
+          ].join('\n'),
+        });
+
+        nextConfig.lastSentByChat[chatJid] = {
+          date: clockContext.dateKey,
+          prayers: [...prayersForDate, prayerName],
+        };
+        didChange = true;
+      } catch (error) {
+        console.warn(`[WA] Failed to send prayer reminder to ${chatJid}:`, error.message);
+      }
+    }
+
+    if (didChange) {
+      prayerReminderStore.updateConfig(nextConfig);
+    }
   }
 
   async resolveYouTubeTarget(input) {
@@ -1818,12 +2054,14 @@ class WhatsAppService {
   }
 
   async captureDeletedMessage(chatId, messageId, key) {
+    if (isLidJid(chatId) || isLidJid(key?.participant)) return;
     if (this.hasCapturedDeletedMessage(chatId, messageId)) return;
     await this.saveDeletedMessage(chatId, messageId, key);
   }
 
   async saveDeletedMessage(chatId, messageId, key) {
     try {
+      if (isLidJid(chatId) || isLidJid(key?.participant)) return;
       const cached = this.getRecentMessage(chatId, messageId);
       const original = cached || (await this.store?.loadMessage?.(chatId, messageId));
       const isGroup = chatId.endsWith('@g.us');
@@ -1834,6 +2072,7 @@ class WhatsAppService {
       }
 
       const senderId = key?.participant || original?.participant || (chatId.endsWith('@g.us') ? '' : chatId);
+      if (isLidJid(senderId)) return;
       if (!original?.message) {
         deletedMessageStore.addRecord({
           chatId,

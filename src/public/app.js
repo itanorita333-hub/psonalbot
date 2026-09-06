@@ -88,6 +88,8 @@ const commandComplexMenuWrap = document.getElementById('commandComplexMenuWrap')
 const commandComplexMenuTrigger = document.getElementById('commandComplexMenuTrigger');
 const commandComplexMenuDropdown = document.getElementById('commandComplexMenuDropdown');
 const commandMenuToggleGuide = document.getElementById('commandMenuToggleGuide');
+const commandButtonGuideModal = document.getElementById('commandButtonGuideModal');
+const closeCommandButtonGuideModalBtn = document.getElementById('closeCommandButtonGuideModal');
 const commandTabCreate = document.getElementById('commandTabCreate');
 const commandTabList = document.getElementById('commandTabList');
 const commandCreatePanel = document.getElementById('command-create-panel');
@@ -541,6 +543,25 @@ function hydrateScheduleTimesToLocal() {
   });
 }
 
+function renderProfileAvatar(element, initial, imageUrl) {
+  if (!element) return;
+  element.textContent = '';
+
+  if (imageUrl) {
+    const image = document.createElement('img');
+    image.src = imageUrl;
+    image.alt = '';
+    image.loading = 'lazy';
+    image.addEventListener('error', () => {
+      element.textContent = initial;
+    }, { once: true });
+    element.appendChild(image);
+    return;
+  }
+
+  element.textContent = initial;
+}
+
 function renderWhatsAppState(state) {
   if (!state || !waStatus) return;
 
@@ -555,6 +576,7 @@ function renderWhatsAppState(state) {
   const connectedNameText = String(connectedAccount.displayName || '').trim() || '-';
   const connectedPhoneText = formatConnectedPhone(connectedAccount.phoneNumber);
   const connectedJidText = String(connectedAccount.jid || '').trim() || '-';
+  const profilePictureUrl = String(connectedAccount.profilePictureUrl || '').trim();
 
   waStatus.textContent = statusText;
   waStatus.classList.remove('status-ok', 'status-warn');
@@ -576,13 +598,13 @@ function renderWhatsAppState(state) {
 
   const avatarInitial = connectedNameText !== '-' ? connectedNameText.trim().charAt(0).toUpperCase() : '?';
   if (accountProfileAvatar) {
-    accountProfileAvatar.textContent = avatarInitial;
+    renderProfileAvatar(accountProfileAvatar, avatarInitial, isReady ? profilePictureUrl : '');
   }
   if (accountProfileName) {
     accountProfileName.textContent = isReady ? connectedNameText : 'Not connected';
   }
   if (profileAvatar) {
-    profileAvatar.textContent = avatarInitial;
+    renderProfileAvatar(profileAvatar, avatarInitial, isReady ? profilePictureUrl : '');
   }
   if (profileName) {
     profileName.textContent = isReady ? connectedNameText : 'Not connected';
@@ -1601,6 +1623,19 @@ function applyCommandMenuGuideVisibility() {
   guide.hidden = !commandMenuToggleGuide.checked;
 }
 
+function closeCommandButtonGuideModal() {
+  if (!commandButtonGuideModal) return;
+  commandButtonGuideModal.hidden = true;
+  document.body.style.overflow = '';
+}
+
+function openCommandButtonGuideModal() {
+  if (!commandButtonGuideModal) return;
+  closeCommandComplexMenu();
+  commandButtonGuideModal.hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+
 async function handleCommandMenuAction(action, triggerValue) {
   if (!action) return;
 
@@ -1622,6 +1657,11 @@ async function handleCommandMenuAction(action, triggerValue) {
   if (action === 'reset-form') {
     resetCommandForm();
     closeCommandComplexMenu();
+    return;
+  }
+
+  if (action === 'open-guide') {
+    openCommandButtonGuideModal();
     return;
   }
 
@@ -1765,6 +1805,18 @@ if (commandComplexMenuWrap && commandComplexMenuTrigger && commandComplexMenuDro
     commandMenuToggleGuide.addEventListener('change', applyCommandMenuGuideVisibility);
     applyCommandMenuGuideVisibility();
   }
+}
+
+if (commandButtonGuideModal) {
+  commandButtonGuideModal.addEventListener('click', (event) => {
+    if (event.target instanceof HTMLElement && event.target.dataset.closeModal === 'command-button-guide') {
+      closeCommandButtonGuideModal();
+    }
+  });
+}
+
+if (closeCommandButtonGuideModalBtn) {
+  closeCommandButtonGuideModalBtn.addEventListener('click', closeCommandButtonGuideModal);
 }
 
 if (targetTypeInput) {
@@ -2312,6 +2364,61 @@ const commandsByTrigger = new Map(
     item,
   ])
 );
+
+const commandListSearchInput = document.getElementById('commandListSearch');
+const commandListSearchClear = document.getElementById('commandListSearchClear');
+const commandListCategoryFilter = document.getElementById('commandListCategoryFilter');
+const commandListGrid = document.getElementById('commandListGrid');
+const commandListCards = Array.from(document.querySelectorAll('.command-card'));
+const commandListCount = document.getElementById('commandListCount');
+const commandListEmpty = document.getElementById('commandListEmpty');
+const commandListNoResults = document.getElementById('commandListNoResults');
+
+function filterCommandList() {
+  if (!commandListGrid) return;
+
+  const search = String(commandListSearchInput?.value || '').trim().toLowerCase();
+  const category = String(commandListCategoryFilter?.value || '');
+  if (commandListSearchClear) commandListSearchClear.hidden = !search;
+
+  let visibleCount = 0;
+  commandListCards.forEach((card) => {
+    const matchesSearch = !search || String(card.dataset.search || '').includes(search);
+    const matchesCategory = !category || card.dataset.category === category;
+    const isVisible = matchesSearch && matchesCategory;
+    card.hidden = !isVisible;
+    if (isVisible) visibleCount += 1;
+  });
+
+  if (commandListCount) {
+    commandListCount.textContent = (search || category) && visibleCount !== commandListCards.length
+      ? `${visibleCount} shown`
+      : `${commandListCards.length} command${commandListCards.length === 1 ? '' : 's'}`;
+  }
+
+  if (commandListNoResults) {
+    commandListNoResults.hidden = !(commandListCards.length && visibleCount === 0);
+  }
+  if (commandListEmpty) {
+    commandListEmpty.hidden = commandListCards.length > 0;
+  }
+}
+
+if (commandListSearchInput) {
+  commandListSearchInput.addEventListener('input', filterCommandList);
+}
+if (commandListCategoryFilter) {
+  commandListCategoryFilter.addEventListener('change', filterCommandList);
+}
+if (commandListSearchClear) {
+  commandListSearchClear.addEventListener('click', () => {
+    if (!commandListSearchInput) return;
+    commandListSearchInput.value = '';
+    commandListSearchInput.focus();
+    filterCommandList();
+  });
+}
+filterCommandList();
 
 function buttonRowTemplate(button = {}, onChange = () => {}) {
   const row = document.createElement('div');
@@ -3310,6 +3417,11 @@ if (closeCommandPreviewModalBtn) {
 }
 
 document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && commandButtonGuideModal && !commandButtonGuideModal.hidden) {
+    closeCommandButtonGuideModal();
+    return;
+  }
+
   if (event.key === 'Escape' && deletedConversationModal && !deletedConversationModal.hidden) {
     closeDeletedConversationModal();
     return;

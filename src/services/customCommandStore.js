@@ -31,6 +31,13 @@ const DEFAULT_COMMANDS = [
     createdAt: new Date().toISOString(),
   },
   {
+    trigger: '.timesolat',
+    response: '🕌 Usage: .timesolat on | off | status\nAktifkan notifikasi automatik bila masuk waktu solat untuk chat ini.',
+    description: 'Toggle auto notifikasi waktu solat',
+    category: 'Utility',
+    createdAt: new Date().toISOString(),
+  },
+  {
     trigger: '.menu1',
     response: 'Contoh quick reply 1 button. Tekan button di bawah.',
     description: 'Demo quick reply 1 button',
